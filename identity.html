@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>判斷恆等式：多元特攻 V18.10</title>
+    <style>
+        :root { --p: #00f2fe; --a: #f1c40f; --d: #ff4b2b; --bg: #020617; }
+        body { margin: 0; overflow: hidden; background: var(--bg); font-family: 'Segoe UI', 'Heiti TC', sans-serif; touch-action: none; user-select: none; color: white; }
+        canvas { display: block; background: radial-gradient(circle at center, #0f172a 0%, #020617 100%); }
+        
+        .top-bar { position: absolute; top: 0; width: 100%; padding: 20px 40px; display: flex; justify-content: space-between; font-size: 26px; font-weight: 800; z-index: 10; box-sizing: border-box; }
+        #wave-info { position: absolute; top: 70px; left: 50%; transform: translateX(-50%); font-size: 22px; color: var(--p); text-shadow: 0 0 10px var(--p); z-index: 10; }
+
+        #controls { position: absolute; bottom: 30px; width: 100%; display: flex; justify-content: space-around; align-items: center; padding: 0 30px; z-index: 100; box-sizing: border-box; }
+        .ctrl-btn { width: 95px; height: 95px; background: rgba(255,255,255,0.05); border: 2px solid rgba(0, 242, 254, 0.4); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 45px; color: var(--p); backdrop-filter: blur(10px); }
+        .ctrl-btn:active { background: var(--p); color: #000; transform: scale(0.9); }
+        
+        #nuke-btn { width: 110px; height: 110px; border-color: var(--a); color: var(--a); font-size: 22px; font-weight: 900; display: none; text-align: center; border-width: 4px; }
+        .nuke-active { display: flex !important; animation: nuke-pulse 1.5s infinite; }
+        @keyframes nuke-pulse { 0% { box-shadow: 0 0 0 0 rgba(241, 196, 15, 0.6); } 70% { box-shadow: 0 0 30px 20px rgba(241, 196, 15, 0); } 100% { box-shadow: 0 0 0 0 rgba(241, 196, 15, 0); } }
+
+        #flash { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: white; opacity: 0; pointer-events: none; z-index: 200; }
+
+        .glass-panel { background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(255,255,255,0.1); border-radius: 30px; backdrop-filter: blur(20px); padding: 40px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.5); width: 85%; max-width: 500px; }
+        .screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; z-index: 150; }
+        .hidden { display: none !important; }
+        
+        h1 { font-size: 48px; margin: 0; background: linear-gradient(135deg, #fff 0%, var(--p) 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .briefing { text-align: left; margin: 25px 0; border-left: 5px solid var(--a); padding: 15px 20px; background: rgba(255,255,255,0.03); border-radius: 0 15px 15px 0; }
+        .briefing p { margin: 10px 0; font-size: 20px; color: #cbd5e1; }
+
+        .menu-btn { padding: 18px 70px; font-size: 26px; font-weight: 800; background: var(--p); color: #020617; border: none; border-radius: 50px; cursor: pointer; transition: 0.3s; box-shadow: 0 10px 20px rgba(0,242,254,0.3); margin: 10px; }
+        
+        #notif { position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%); font-size: 55px; color: var(--a); font-weight: 900; opacity: 0; z-index: 20; text-shadow: 0 0 20px rgba(0,0,0,0.8); pointer-events: none; }
+        
+        /* 排行榜表格 */
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; color: white; }
+        th { border-bottom: 2px solid var(--p); padding: 10px; color: var(--p); }
+        td { padding: 10px; border-bottom: 1px solid rgba(255,255,255,0.1); }
+    </style>
+</head>
+<body>
+
+    <div id="flash"></div>
+    <canvas id="gameCanvas"></canvas>
+
+    <div class="top-bar">
+        <span>SCORE: <span id="scoreText">0</span></span>
+        <span id="livesText">❤️❤️❤️❤️❤️</span>
+    </div>
+    <div id="wave-info">WAVE 1</div>
+    <div id="notif">READY</div>
+
+    <div id="controls">
+        <div style="display: flex; gap: 30px;">
+            <div class="ctrl-btn" id="btn-left">◀</div>
+            <div class="ctrl-btn" id="btn-right">▶</div>
+        </div>
+        <div class="ctrl-btn" id="nuke-btn">核爆<br>NUKE</div>
+        <div class="ctrl-btn" id="btn-fire" style="border-color: var(--a); color: var(--a); width: 110px; height: 110px;">🔥</div>
+    </div>
+
+    <div id="start-screen" class="screen">
+        <div class="glass-panel">
+            <h1>判斷恆等式<br>多元特攻</h1>
+            <div class="briefing">
+                <p>🚀 1. 射擊所有正確的恆等式</p>
+                <p>☢️ 2. 分數滿 50 時可啟動全屏核爆</p>
+                <p>⚠️ 錯擊或漏掉正確公式將損失生命</p>
+            </div>
+            <button class="menu-btn" onclick="startGame()">啟動引擎</button>
+            <button class="menu-btn" style="background:#475569; color:white; font-size:18px;" onclick="showRank()">英雄榜</button>
+        </div>
+    </div>
+
+    <div id="input-screen" class="screen hidden">
+        <div class="glass-panel">
+            <h1 style="color:var(--a)">任務成功</h1>
+            <p style="font-size:30px">得分：<span id="scoreVal">0</span></p>
+            <input type="text" id="pName" placeholder="輸入你的名字" maxlength="8" style="width:80%; padding:15px; background:rgba(255,255,255,0.1); border:2px solid var(--p); border-radius:10px; color:white; font-size:20px; text-align:center; outline:none;">
+            <br><br>
+            <button class="menu-btn" onclick="saveData()">紀錄成績</button>
+        </div>
+    </div>
+
+    <div id="rank-screen" class="screen hidden">
+        <div class="glass-panel">
+            <h1 style="color:var(--p)">英雄榜</h1>
+            <div id="rankContent" style="max-height: 300px; overflow-y: auto;"></div>
+            <br>
+            <button class="menu-btn" onclick="location.reload()">返回主頁</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const DB_KEY = "ID_QUEST_V18";
+
+        let score=0, lives=5, gameState='START', frame=0, wave=1;
+        let player = { x: 0, y: 0, moveDir: 0 };
+        let enemies=[], bullets=[], particles=[];
+
+        // 控制綁定
+        const bind = (id, act) => {
+            const el = document.getElementById(id);
+            const press = (e) => { e.preventDefault(); act(true); };
+            const release = (e) => { e.preventDefault(); act(false); };
+            el.addEventListener('touchstart', press); el.addEventListener('touchend', release);
+            el.addEventListener('mousedown', press); el.addEventListener('mouseup', release);
+        };
+        bind('btn-left', (on) => player.moveDir = on ? -9 : 0);
+        bind('btn-right', (on) => player.moveDir = on ? 9 : 0);
+        bind('btn-fire', (on) => { if(on && gameState==='PLAYING') shoot(); });
+        document.getElementById('nuke-btn').addEventListener('click', useNuke);
+
+        function getProblem() {
+            const isCorrect = Math.random() > 0.45;
+            const cPool = [
+                "(3x+4y)²=9x²+24xy+16y²", "(5x+6y)(5x-6y)=25x²-36y²", "(3a-2b)²=9a²-12ab+4b²",
+                "(2x+3y)²=4x²+12xy+9y²", "(x+9)(x-9)=x²-81", "(4a-5b)²=16a²-40ab+25b²",
+                "(m+n)(m-n)=m²-n²", "3(x+2y)=3x+6y", "-(a-b)=b-a"
+            ];
+            const wPool = [
+                "(3x+4y)²=9x²+16y²", "(5x+6y)(5x-6y)=25x²+36y²", "(3a-2b)²=9a²-6ab+4b²",
+                "(2x+3y)²=4x²+6xy+9y²", "(x+9)(x-9)=x²-9", "(4a-5b)²=16a²-25b²",
+                "-(x+y)=-x+y", "2(a-b)=2a-b"
+            ];
+            return { txt: isCorrect ? cPool[Math.floor(Math.random()*cPool.length)] : wPool[Math.floor(Math.random()*wPool.length)], isCorrect };
+        }
+
+        function useNuke() {
+            if(score < 50) return;
+            score -= 50;
+            document.getElementById('flash').animate([{opacity: 1}, {opacity: 0}], {duration: 800});
+            enemies.forEach(e => pop(e.x, e.y, "#fff", 30));
+            enemies = [];
+            updateUI();
+            notify("☢️ 核爆清場");
+        }
+
+        function startGame() {
+            score=0; lives=5; enemies=[]; bullets=[]; wave=1;
+            document.getElementById('start-screen').classList.add('hidden');
+            gameState = 'PLAYING';
+            updateUI(); loop();
+        }
+
+        function loop() {
+            if (gameState !== 'PLAYING') return;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            frame++;
+            player.x = Math.max(50, Math.min(canvas.width - 50, player.x + player.moveDir));
+            ctx.fillStyle = varColor('--p');
+            ctx.beginPath(); ctx.moveTo(player.x, player.y-50); ctx.lineTo(player.x-40, player.y+20); ctx.lineTo(player.x+40, player.y+20); ctx.fill();
+
+            if (frame % Math.max(40, 110 - wave*8) === 0) spawn();
+            bullets.forEach((b, i) => {
+                b.y -= 16;
+                ctx.fillStyle=varColor('--p'); ctx.beginPath(); ctx.arc(b.x, b.y, 6, 0, 7); ctx.fill();
+                if(b.y < 0) bullets.splice(i,1);
+            });
+            enemies.forEach((e, i) => {
+                e.y += e.speed;
+                ctx.fillStyle = "rgba(255,255,255,0.06)";
+                ctx.roundRect(e.x-150, e.y-45, 300, 90, 15); ctx.fill();
+                ctx.fillStyle="#fff"; ctx.font="bold 22px Arial"; ctx.textAlign="center";
+                ctx.fillText(e.txt, e.x, e.y+10);
+                bullets.forEach((b, bi) => {
+                    if(Math.abs(b.x-e.x)<150 && Math.abs(b.y-e.y)<45) {
+                        bullets.splice(bi, 1);
+                        if(e.isCorrect) { score += 10; pop(e.x, e.y, "#00f2fe", 20); if(score%100===0) {wave++; notify("WAVE "+wave);} }
+                        else { lives--; pop(e.x, e.y, "#ff4b2b", 35); }
+                        enemies.splice(i, 1); updateUI();
+                    }
+                });
+                if(e.y > canvas.height) { if(e.isCorrect) lives--; enemies.splice(i,1); updateUI(); }
+            });
+            updateParticles();
+            if (lives <= 0) endGame(); else requestAnimationFrame(loop);
+        }
+
+        function spawn() {
+            const p = getProblem();
+            enemies.push({ x: Math.random()*(canvas.width-320)+160, y:-80, ...p, speed: 1.2 + (wave*0.25) });
+        }
+        function shoot() { if(bullets.length < 12) bullets.push({x:player.x, y:player.y-50}); }
+        function updateUI() {
+            document.getElementById('scoreText').innerText = score;
+            document.getElementById('livesText').innerText = "❤️".repeat(Math.max(0, lives));
+            document.getElementById('wave-info').innerText = "WAVE " + wave;
+            document.getElementById('nuke-btn').className = (score >= 50) ? 'ctrl-btn nuke-active' : 'ctrl-btn';
+        }
+        function notify(t) { const n=document.getElementById('notif'); n.innerHTML=t; n.style.opacity=1; setTimeout(()=>n.style.opacity=0, 1500); }
+        function endGame() { gameState = 'OVER'; document.getElementById('scoreVal').innerText = score; document.getElementById('input-screen').classList.remove('hidden'); }
+
+        // --- 排行榜修正邏輯 ---
+        function saveData() {
+            const name = document.getElementById('pName').value.trim() || "匿名特攻";
+            let data = JSON.parse(localStorage.getItem(DB_KEY) || "[]");
+            data.push({ name, score, date: new Date().toLocaleDateString() });
+            data.sort((a, b) => b.score - a.score);
+            localStorage.setItem(DB_KEY, JSON.stringify(data.slice(0, 10)));
+            showRank();
+        }
+
+        function showRank() {
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('input-screen').classList.add('hidden');
+            document.getElementById('rank-screen').classList.remove('hidden');
+            let data = JSON.parse(localStorage.getItem(DB_KEY) || "[]");
+            let html = `<table><tr><th>排名</th><th>名字</th><th>分數</th></tr>`;
+            data.forEach((r, i) => {
+                html += `<tr><td>${i+1}</td><td>${r.name}</td><td>${r.score}</td></tr>`;
+            });
+            html += `</table>`;
+            document.getElementById('rankContent').innerHTML = data.length ? html : "<p>尚無紀錄</p>";
+        }
+
+        function pop(x,y,c,n){ for(let i=0;i<n;i++) particles.push({x,y,vx:(Math.random()-0.5)*20,vy:(Math.random()-0.5)*20,l:1,c}); }
+        function updateParticles(){
+            for(let i=particles.length-1;i>=0;i--){
+                let p=particles[i]; p.x+=p.vx; p.y+=p.vy; p.l-=0.03;
+                ctx.globalAlpha=p.l; ctx.fillStyle=p.c; ctx.beginPath(); ctx.arc(p.x,p.y,4,0,7); ctx.fill();
+                if(p.l<=0) particles.splice(i,1);
+            } ctx.globalAlpha=1;
+        }
+        function varColor(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+        function resize() { canvas.width=window.innerWidth; canvas.height=window.innerHeight; player.x=canvas.width/2; player.y=canvas.height-220; }
+        window.addEventListener('resize', resize); resize();
+
+        if (!CanvasRenderingContext2D.prototype.roundRect) {
+            CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
+                if (w < 2 * r) r = w / 2; if (h < 2 * r) r = h / 2;
+                this.beginPath(); this.moveTo(x + r, y); this.arcTo(x + w, y, x + w, y + h, r);
+                this.arcTo(x + w, y + h, x, y + h, r); this.arcTo(x, y + h, x, y, r);
+                this.arcTo(x, y, x + w, y, r); this.closePath(); return this;
+            };
+        }
+    </script>
+</body>
+</html>
